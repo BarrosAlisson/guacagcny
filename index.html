@@ -135,6 +135,8 @@ body.ro .wdh button{pointer-events:none}
 @media (max-width:560px){.day{min-height:62px;padding:5px;gap:4px}.day b{font-size:17px}.c{min-width:8px;height:8px;padding:0}.c span{display:none}}
 .nav .pri{background:var(--pu);border-color:var(--pu);color:#fff;font-weight:700}
 body.ro #sh{display:none}
+body.locked-month :is([data-act="prev"],[data-act="next"],[data-act="today"],[data-act="annual"]){display:none}
+.msel:disabled{opacity:1;appearance:none;-webkit-appearance:none;padding:0 14px}
 a.ed{display:inline-block;text-decoration:none}.wa{background:#1a7f43}
 .pa2{display:flex;flex-wrap:wrap;gap:8px}
 #lk{width:100%;margin:8px 0 12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:500 13px/1.4 system-ui,sans-serif;resize:none;word-break:break-all}
@@ -468,12 +470,12 @@ try{
 <div class="toast" id="toast" role="status"></div>
 <div class="pop" id="shp" hidden><div class="pc" role="dialog" aria-modal="true" aria-label="Compartilhar a escala">
   <div class="ph"><h2>Compartilhar a escala</h2><button class="x" id="shx" aria-label="Fechar">×</button></div>
-  <p class="hint">Este link abre a escala só para visualização, sem menu e sem edição. Quando você mudar a escala, gere e envie o link de novo.</p>
+  <p class="hint">Este link abre só o mês que está na tela, para visualização, sem menu e sem edição. Quando você mudar a escala, gere e envie o link de novo.</p>
   <label class="sc">Incluir no link <select id="scope"><option value="all">Todos os setores</option><option value="one">Só o setor atual</option></select></label>
   <textarea id="lk" readonly rows="4" aria-label="Link da escala"></textarea>
   <div class="pa2"><button class="ed" id="cpb">Copiar link</button><a class="ed wa" id="wa" target="_blank" rel="noopener">Enviar no WhatsApp</a></div>
   <p class="none" id="cp" role="status"></p>
-  <details><summary>Restaurar de um link</summary><div class="add"><input id="im" placeholder="Cole aqui um link da escala" aria-label="Link da escala"><button id="imb">Restaurar</button></div></details>
+  <details><summary>Backup e restauração</summary><button class="link" id="bkp" type="button">Gerar cópia completa (só para o adm)</button><div class="add"><input id="im" placeholder="Cole aqui um link da escala" aria-label="Link da escala"><button id="imb">Restaurar</button></div></details>
 </div></div>
 <div class="loginpop" id="loginpop">
   <form class="lcard" id="lform" role="dialog" aria-modal="true" aria-labelledby="ltt">
@@ -548,6 +550,10 @@ let view=now.getFullYear()===2027?{y:2027,m:now.getMonth()}:{y:2027,m:0};
 let sel={t:'day',k:now.getFullYear()===2027?today:'2027-01-01'};
 let ref=null,loaded=false,dirty=false,tm=null,pend=null,popOpen=false,panelOpen=false,readOnly=false,B=null,unsaved=false;
 const HOL={};
+let lockM=null;
+const monthDays=ym=>calDays(+ym.slice(0,4),+ym.slice(5,7)-1).map(dt=>key(dt.getFullYear(),dt.getMonth(),dt.getDate()));
+const todayOpen=()=>!lockM||monthDays(lockM).includes(kd(new Date()));
+const monthName=ym=>cap(MONTHS[+ym.slice(5,7)-1])+' de '+ym.slice(0,4);
 function easter(y){
   const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,mm=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*mm+114)/31),da=(h+l-7*mm+114)%31+1;
   return new Date(y,mo-1,da);
@@ -671,8 +677,15 @@ function genOff(untilYear){
   genCache={sig,until:untilYear,off};
   return off;
 }
+/* Escala definida pelo adm para dias específicos: [entrada, saída, 1 = 2h de intervalo | 0 = 1h].
+   Quem é da equipe padrão e não está na lista do dia fica de folga. */
+const FIXED={"2026-12-28":{"Letícia":[600,1344,1],"Cleó":[900,1464,0],"Ruth":[660,1404,1],"Vinícius":[900,1464,0],"Gabi":[900,1464,0],"Andresa":[480,1044,0],"Priscilla":[600,1164,0],"Theo":[900,1464,0],"Danilo":[900,1464,0],"Tatiana":[480,1044,0],"Federico":[600,1164,0]},"2026-12-29":{"Matheus":[600,1344,1],"Cleó":[900,1464,0],"Bia":[900,1464,0],"Ruth":[900,1464,0],"Hugo":[660,1404,1],"Vinícius":[900,1464,0],"Gabi":[900,1464,0],"Priscilla":[480,1044,0],"Theo":[600,1344,1],"Danilo":[900,1464,0],"Deyvid":[900,1464,0],"Roger":[900,1464,0],"Tatiana":[480,1044,0],"Patrícia":[900,1464,0]},"2026-12-30":{"Matheus":[600,1344,1],"Bia":[900,1464,0],"Jade":[900,1464,0],"Hugo":[660,1404,1],"Kauã":[900,1464,0],"Lucas":[900,1464,0],"Andresa":[480,1044,0],"Mateus":[570,1070,0],"Tay":[900,1464,0],"Deyvid":[900,1464,0],"Roger":[900,1464,0],"Federico":[900,1464,0]},"2026-12-31":{"Matheus":[600,1164,0],"Letícia":[600,1164,0],"Jade":[600,1164,0],"Hugo":[600,1164,0],"Kauã":[600,1164,0],"Lucas":[600,1164,0],"Mateus":[570,1070,0],"Tay":[990,1490,0],"Roger":[990,1490,0],"Patrícia":[600,1164,0]}};
+const inTeam=e=>TEAM.some(x=>x[0]===e.sec&&x[1]===e.name);
+function fixedSh(e,k){const f=FIXED[k]&&inTeam(e)&&FIXED[k][e.name];return f?{s:f[0],e:f[1],x:f[2]}:null}
+const endOf=s=>s.e||s.s+dur(s.x);
+const workOf=s=>endOf(s)-s.s-(s.x?120:60);
 const autoOff=(e,k)=>{const set=genOff(+k.slice(0,4))[e.id];return!!(set&&set.has(k))};
-const defSt=(e,k)=>autoOff(e,k)?'off':'work';
+const defSt=(e,k)=>FIXED[k]&&inTeam(e)?(FIXED[k][e.name]?'work':'off'):(autoOff(e,k)?'off':'work');
 const st=(e,k)=>{const o=S.ov[k]&&S.ov[k][e.id];return o||defSt(e,k)};
 const setStatus=t=>{$('st').textContent=t};
 const SLOTS=[];for(let m=480;m<=1080;m+=30)SLOTS.push(m); // 08h00 às 18h00, de 30 em 30 min
@@ -681,19 +694,19 @@ const fm=m=>{m%=1440;return pad(Math.floor(m/60))+':'+pad(m%60)};
 const hm=m=>Math.floor(m/60)+'h'+pad(m%60);
 const fmtD=k=>k.slice(8,10)+'/'+k.slice(5,7)+'/'+k.slice(0,4);
 const getSh=(k,id)=>S.sh[k]&&S.sh[k][id];
-const effSh=(e,k)=>getSh(k,e.id)||{s:e.t,x:0}; // ajuste do dia ou horário padrão
+const effSh=(e,k)=>getSh(k,e.id)||fixedSh(e,k)||{s:e.t,x:0}; // ajuste do dia ou horário padrão
 const kd=dt=>key(dt.getFullYear(),dt.getMonth(),dt.getDate());
 function weekInfo(e,k){
   const [y,m,d]=k.split('-').map(Number),lead=(new Date(y,m-1,d).getDay()+6)%7;
   let days=0,mins=0;
-  for(let i=0;i<7;i++){const dt=new Date(y,m-1,d-lead+i),kk=kd(dt);if(st(e,kk)==='work'){days++;mins+=wk(effSh(e,kk).x)}}
+  for(let i=0;i<7;i++){const dt=new Date(y,m-1,d-lead+i),kk=kd(dt);if(st(e,kk)==='work'){days++;mins+=workOf(effSh(e,kk))}}
   return{days,mins};
 }
 function gapWarn(e,k){
   const [y,m,d]=k.split('-').map(Number),s=effSh(e,k);
   const near=o=>{const dt=new Date(y,m-1,d+o),kk=kd(dt);return st(e,kk)==='work'?effSh(e,kk):null};
   const p=near(-1),n=near(1);
-  return !!((p&&1440+s.s-(p.s+dur(p.x))<660)||(n&&1440+n.s-(s.s+dur(s.x))<660));
+  return !!((p&&1440+s.s-(endOf(p))<660)||(n&&1440+n.s-endOf(s)<660));
 }
 
 function persist(data=S){
@@ -722,7 +735,7 @@ function renderCal(){
   $('mo').textContent=y;
   const msel=$('msel');
   if(!msel.options.length)msel.innerHTML=MONTHS.map((x,i)=>`<option value="${i}">${cap(x)}</option>`).join('');
-  msel.value=m;
+  msel.value=m;msel.disabled=!!lockM;
   $('wdh').innerHTML=WD.map((w,i)=>`<button data-act="wd" data-i="${i}" class="${sel.t==='wd'&&sel.i===i?'on':''}" aria-pressed="${sel.t==='wd'&&sel.i===i}">${w}</button>`).join('');
   let h='';for(let i=0;i<lead;i++)h+='<div></div>';
   for(const dt of days){
@@ -756,14 +769,14 @@ function renderPanel(){
   const adjusted=e=>!!((S.ov[sel.k]&&S.ov[sel.k][e.id])||getSh(sel.k,e.id));
   const list=a=>a.length?a.map(e=>`<button class="p" data-act="mv" data-id="${esc(e.id)}">${esc(e.name)}${adjusted(e)?'<small>ajustado</small>':''}${wd===0?'<small>domingo</small>':''}</button>`).join(''):'<p class="none">Ninguém</p>';
   const cards=a=>a.length?a.map(e=>{
-    const s=effSh(e,sel.k),raw=getSh(sel.k,e.id),id=esc(e.id),w=weekInfo(e,sel.k),ex=w.mins-2520,end=s.s+dur(s.x);
+    const s=effSh(e,sel.k),raw=getSh(sel.k,e.id),id=esc(e.id),w=weekInfo(e,sel.k),ex=w.mins-2520,end=endOf(s);
     let wn=w.days>5?`<div class="wn">${w.days} dias na semana: a escala 5x2 permite 5.</div>`:'';
     if(ex>0)wn+=`<div class="wn">Semana com ${hm(w.mins)}: ${hm(ex)} acima das 42h.</div>`;
     if(gapWarn(e,sel.k))wn+='<div class="wn">Menos de 11h de descanso entre dois dias de trabalho.</div>';
     return `<div class="sh"><div class="r1"><span>${esc(e.name)}${adjusted(e)?'<small>ajustado</small>':''}</span><button class="mini" data-act="mv" data-id="${id}">Folga</button></div>`
-      +`<div class="r2"><button class="tmbtn" data-act="time" data-id="${id}" aria-label="Alterar horário de entrada de ${esc(e.name)}">${fm(s.s)}<i>›</i></button><span class="padb">${raw?'horário deste dia':'horário padrão'}</span>`
+      +`<div class="r2"><button class="tmbtn" data-act="time" data-id="${id}" aria-label="Alterar horário de entrada de ${esc(e.name)}">${fm(s.s)}<i>›</i></button><span class="padb">${raw||fixedSh(e,sel.k)?'horário deste dia':'horário padrão'}</span>`
       +`<span class="seg"><button data-act="tp" data-t="0" data-id="${id}" aria-pressed="${!s.x}">1h de intervalo</button><button data-act="tp" data-t="1" data-id="${id}" aria-pressed="${!!s.x}">2h de intervalo</button></span></div>`
-      +`<div class="r3">${fm(s.s)} às ${fm(end)}${end>=1440?' (dia seguinte)':''} · ${hm(wk(s.x))} de trabalho, ${s.x?'2h':'1h'} de intervalo</div>`
+      +`<div class="r3">${fm(s.s)} às ${fm(end)}${end>=1440?' (dia seguinte)':''} · ${hm(workOf(s))} de trabalho, ${s.x?'2h':'1h'} de intervalo</div>`
       +`<div class="w2">Semana: ${hm(w.mins)} em ${w.days} ${w.days===1?'dia':'dias'}${ex>0?' · '+hm(ex)+' extra':''}</div>${wn}</div>`;
   }).join(''):'<p class="none">Ninguém</p>';
   const hasAdj=E().some(adjusted);
@@ -789,7 +802,7 @@ function renderPop(){
   const W=E().filter(e=>st(e,sel.k)==='work').sort((a,b)=>effSh(a,sel.k).s-effSh(b,sel.k).s);
   const F=E().filter(e=>st(e,sel.k)==='off');
   const row=e=>{
-    const s=effSh(e,sel.k),end=s.s+dur(s.x);
+    const s=effSh(e,sel.k),end=endOf(s);
     return`<li><span>${esc(e.name)}<small>${s.x?'2h':'1h'} de intervalo${getSh(sel.k,e.id)?' · horário ajustado':''}</small></span><b>${fm(s.s)} às ${fm(end)}${end>=1440?'<small>dia seguinte</small>':''}</b></li>`;
   };
   $('pc').innerHTML=`<div class="ph"><h2 id="pt">${esc(cap(dt.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})))}</h2><button class="x" data-act="pclose" aria-label="Fechar">×</button></div>`
@@ -829,7 +842,7 @@ function switchSec(s){
 document.addEventListener('click',ev=>{
   if(ev.target.id==='pop'){closePop();return}
   const b=ev.target.closest('[data-act]');if(!b)return;
-  const a=b.dataset.act;if(readOnly&&!['day','prev','next','today','pclose','sec','annual'].includes(a))return;if(a!=='del'&&pend){pend=null;renderTeam()}
+  const a=b.dataset.act;if(lockM&&['prev','next','today','annual'].includes(a))return;if(readOnly&&!['day','prev','next','today','pclose','sec','annual'].includes(a))return;if(a!=='del'&&pend){pend=null;renderTeam()}
   if(a==='prev'||a==='next'){view.m+=a==='next'?1:-1;if(view.m<0){view.m=11;view.y--}if(view.m>11){view.m=0;view.y++}renderCal()}
   else if(a==='today'){view={y:now.getFullYear(),m:now.getMonth()};sel={t:'day',k:today};render()}
   else if(a==='day'){sel={t:'day',k:b.dataset.k};renderCal();if(panelOpen)renderPanel();else openPop()}
@@ -851,8 +864,8 @@ document.addEventListener('click',ev=>{
   else if(a==='tp'){
     const e=S.emps.find(x=>x.id===b.dataset.id);if(!e)return;
     const cur=effSh(e,sel.k),o=S.sh[sel.k]=S.sh[sel.k]||{};
-    const nx={s:cur.s,x:+b.dataset.t};
-    if(nx.s===e.t&&nx.x===0)delete o[e.id];else o[e.id]=nx;
+    const nx={s:cur.s,x:+b.dataset.t};if(cur.e)nx.e=cur.e;
+    if(!nx.e&&nx.s===e.t&&nx.x===0&&!fixedSh(e,sel.k))delete o[e.id];else o[e.id]=nx;
     if(!Object.keys(o).length)delete S.sh[sel.k];
     changed();
   }
@@ -880,7 +893,7 @@ document.addEventListener('click',ev=>{
   }
 });
 $('nm').addEventListener('keydown',ev=>{if(ev.key==='Enter')addEmp()});
-$('msel').addEventListener('change',ev=>{view.m=+ev.target.value;renderCal()});
+$('msel').addEventListener('change',ev=>{if(lockM)return;view.m=+ev.target.value;renderCal()});
 render();
 
 const b64=u8=>btoa(String.fromCharCode(...u8)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -892,6 +905,7 @@ function shrink(o){
   const base=DEF().emps.map(empRow),r={v:3,u:o.u};
   const list=o.emps.map(e=>{const i=base.indexOf(empRow(e));return i<0?JSON.parse(empRow(e)):i});
   if(list.length!==base.length||list.some((x,i)=>x!==i))r.e=list;
+  if(o.m)r.m=o.m;
   for(const f of['ov','sh','t'])if(o[f]&&Object.keys(o[f]).length)r[f]=o[f];
   if(o.c!=='salao')r.c=o.c;
   return r;
@@ -900,7 +914,7 @@ function expand(o){
   if(!o||o.v!==3)return o; // links antigos continuam abrindo
   const base=DEF().emps;
   const emps=o.e?o.e.map(x=>typeof x==='number'?base[x]:{id:x[0],name:x[1],sec:x[2],sex:x[3],t:x[4],off:x[5]}):base;
-  return{v:2,emps,ov:o.ov||{},sh:o.sh||{},c:o.c||'salao',t:o.t,u:o.u};
+  return{v:2,emps,ov:o.ov||{},sh:o.sh||{},c:o.c||'salao',t:o.t,m:o.m,u:o.u};
 }
 // sem compactação quando o link já é pequeno: abre também em navegadores antigos
 async function enc(o){
@@ -916,13 +930,18 @@ function setLink(u,msg){
   $('wa').href='https://wa.me/?text='+encodeURIComponent('Escala '+(one?'do setor '+SECS.find(x=>x[0]===sector)[1]+' ':'')+'atualizada: '+u);
   $('cp').textContent=msg||'';
 }
-async function openSh(){
+async function openSh(full){
+  full=full===true; // cópia completa: só para backup do adm
+  const ym=view.y+'-'+pad(view.m+1),days=full?null:new Set(monthDays(ym));
   const X=unsaved&&B?B:S,one=$('scope').value==='one';
   const emps=one?X.emps.filter(e=>e.sec===sector):X.emps,ids=new Set(emps.map(e=>e.id));
-  const cut=o=>{const r={};for(const k in o){const v={};for(const id in o[k])if(ids.has(id))v[id]=o[k][id];if(Object.keys(v).length)r[k]=v}return r};
-  const url=location.href.split('#')[0].replace(/\/index\.html$/,'/')+'#v='+await enc(shrink({emps,ov:cut(X.ov),sh:cut(X.sh),c:sector,t:themes,u:Math.floor(Date.now()/60000)*60000}));
+  const cut=o=>{const r={};for(const k in o){if(days&&!days.has(k))continue;const v={};for(const id in o[k])if(ids.has(id))v[id]=o[k][id];if(Object.keys(v).length)r[k]=v}return r};
+  const url=location.href.split('#')[0].replace(/\/index\.html$/,'/')+'#v='+await enc(shrink({emps,ov:cut(X.ov),sh:cut(X.sh),c:sector,t:themes,m:full?undefined:ym,u:Math.floor(Date.now()/60000)*60000}));
   $('shp').hidden=false;
-  setLink(url,location.protocol==='file:'?'Atenção: o link só funciona depois que o site estiver publicado na internet.':'Link de visualização pronto, com a escala de 2027 dentro dele.');
+  const what=full?'CÓPIA COMPLETA (todos os meses). Guarde para você e não envie à equipe.':'Link de visualização pronto, só com '+monthName(ym)+'.';
+  setLink(url,location.protocol==='file:'?'Atenção: o link só funciona depois que o site estiver publicado na internet.':what);
+  if(full)$('wa').removeAttribute('href');
+  else $('wa').href='https://wa.me/?text='+encodeURIComponent('Escala '+(one?'do setor '+secName(sector)+' ':'')+'de '+monthName(ym)+': '+url);
 }
 async function copyLk(){
   const t=$('lk');
@@ -933,9 +952,9 @@ async function impLk(){
   const v=$('im').value.trim(),i=v.indexOf('#v=');
   if(i<0){$('cp').textContent='Link inválido.';return}
   try{
-    const N=norm(await dec(v.slice(i+3)),false),secs=new Set(N.emps.map(e=>e.sec)),gone=new Set(S.emps.filter(e=>secs.has(e.sec)).map(e=>e.id));
+    const O=await dec(v.slice(i+3)),days=O.m?new Set(monthDays(O.m)):null,N=norm(O,false),secs=new Set(N.emps.map(e=>e.sec)),gone=new Set(S.emps.filter(e=>secs.has(e.sec)).map(e=>e.id));
     S.emps=S.emps.filter(e=>!gone.has(e.id)).concat(N.emps);
-    for(const T of['ov','sh']){for(const k in S[T]){for(const id of gone)delete S[T][k][id];if(!Object.keys(S[T][k]).length)delete S[T][k]}for(const k in N[T])S[T][k]=Object.assign(S[T][k]||{},N[T][k])}
+    for(const T of['ov','sh']){for(const k in S[T]){if(days&&!days.has(k))continue;for(const id of gone)delete S[T][k][id];if(!Object.keys(S[T][k]).length)delete S[T][k]}for(const k in N[T])S[T][k]=Object.assign(S[T][k]||{},N[T][k])}
     B=null;unsaved=false;$('im').value='';closePanel();render();persist();$('cp').textContent='Escala restaurada.'}catch(e){$('cp').textContent='Link inválido.'}
 }
 document.addEventListener('click',ev=>{
@@ -943,7 +962,8 @@ document.addEventListener('click',ev=>{
   if(ev.target.closest('[data-act="share"]'))openSh();
 });
 $('shx').addEventListener('click',closeSh);
-$('scope').addEventListener('change',openSh);
+$('scope').addEventListener('change',()=>openSh());
+$('bkp').addEventListener('click',()=>openSh(true));
 $('shp').addEventListener('click',ev=>{if(ev.target.id==='shp')closeSh()});
 $('cpb').addEventListener('click',copyLk);
 $('imb').addEventListener('click',impLk);
@@ -1080,11 +1100,12 @@ function renderHome(){
   const k=tdy(),wd=new Date().getDay();
   const blocks=SECS.filter(x=>!readOnly||S.emps.some(e=>e.sec===x[0])).map(x=>{
     const l=S.emps.filter(e=>e.sec===x[0]),W=l.filter(e=>st(e,k)==='work').length,F=l.length-W;
+    if(!todayOpen())return `<button class="blk" data-go="setor" data-s="${x[0]}"><b>${x[1]}</b><small>${l.length} ${l.length===1?'colaborador':'colaboradores'} · ${monthName(lockM)}</small></button>`;
     return `<button class="blk" data-go="setor" data-s="${x[0]}"><b>${x[1]}</b>${l.length?`<span class="ct"><span class="work">${W} ${W===1?'trabalha':'trabalham'}</span><span class="off">${F} de folga</span></span>`:'<small>Nenhum colaborador</small>'}</button>`;
   });
   const n=S.emps.filter(e=>st(e,k)==='work').length;
-  blocks.push(`<button class="blk hot" data-go="hoje"><small>Trabalhando hoje</small><strong>${n}</strong><small>${n===1?'colaborador':'colaboradores'}</small></button>`);
-  blocks.push('<button class="blk gen" data-go="geral"><b>Geral</b><small>Todos os setores, com abas · 2027</small></button>');
+  if(todayOpen())blocks.push(`<button class="blk hot" data-go="hoje"><small>Trabalhando hoje</small><strong>${n}</strong><small>${n===1?'colaborador':'colaboradores'}</small></button>`);
+  blocks.push('<button class="blk gen" data-go="geral"><b>Geral</b><small>Todos os setores, com abas · '+(lockM?monthName(lockM):'2027')+'</small></button>');
   $('home').innerHTML='<div class="bg">'+blocks.join('')+'</div>';
 }
 function applyView(){
@@ -1106,7 +1127,7 @@ function openHoje(){
   const k=tdy(),dt=new Date(),hi=holInfo(k);
   const by=(a,b)=>effSh(a,k).s-effSh(b,k).s;
   const row=e=>{
-    const s=effSh(e,k),end=s.s+dur(s.x);
+    const s=effSh(e,k),end=endOf(s);
     return`<li><span>${esc(e.name)}<small>${s.x?'2h':'1h'} de intervalo</small></span><b>${fm(s.s)} às ${fm(end)}${end>=1440?'<small>dia seguinte</small>':''}</b></li>`;
   };
   let tot=0;
@@ -1153,10 +1174,10 @@ function renderToday(){
 }
 function audit(year,month){
   const legal=[],oper=[];
-  const start=new Date(year,month==null?0:month,1),end=new Date(year,month==null?11:month,month==null?31:new Date(year,month+1,0).getDate());
+  const start=year===2027&&!month?new Date(2026,11,28):new Date(year,month==null?0:month,1),end=new Date(year,month==null?11:month,month==null?31:new Date(year,month+1,0).getDate());
   const inRange=dt=>dt>=start&&dt<=end;
   const secName2=s=>SECS.find(x=>x[0]===s)[1];
-  const add=(sev,e,dateLabel,sortKey,detail,desc,ref,fix)=>{(sev==='legal'?legal:oper).push({sev,name:e?e.name:'Equipe',sec:e?secName2(e.sec):'Todos os setores',dateLabel,sortKey,detail,desc,ref,fix})};
+  const add=(sev,e,dateLabel,sortKey,detail,desc,ref,fix)=>{(sev==='legal'?legal:oper).push({sev,id:e&&e.id,name:e?e.name:'Equipe',sec:e?secName2(e.sec):'Todos os setores',dateLabel,sortKey,detail,desc,ref,fix})};
   let holWork=0,facWork=0,manualTimes=0,manualOffs=0;
   S.emps.forEach(e=>{
     // semanas seg–dom que cruzam o período
@@ -1165,7 +1186,7 @@ function audit(year,month){
       const days=[];let work=0,mins=0,off=0,sunOff=false,wdOff=0;
       for(let i=0;i<7;i++){
         const dt=new Date(mon);dt.setDate(dt.getDate()+i);const k=kd(dt);days.push(k);
-        if(st(e,k)==='work'){work++;mins+=wk(effSh(e,k).x)}else{off++;if(i===6)sunOff=true;if(i<4)wdOff++}
+        if(st(e,k)==='work'){work++;mins+=workOf(effSh(e,k))}else{off++;if(i===6)sunOff=true;if(i<4)wdOff++}
       }
       const label='Semana de '+fmtD(days[0])+' a '+fmtD(days[6]);
       if(work>5)add('legal',e,label,days[0],work+' dias trabalhados e '+off+' folga(s)',
@@ -1195,11 +1216,11 @@ function audit(year,month){
         'Horário de entrada fora da faixa permitida de 08h00 às 18h00.',
         'Regra de horários configurada para a escala.',
         'Ajustar a entrada para um horário entre 08h00 e 18h00, de 30 em 30 minutos.');
-      if(wk(s.x)>600)add('legal',e,fmtD(k),k,hm(wk(s.x))+' de trabalho no dia',
+      if(workOf(s)>600)add('legal',e,fmtD(k),k,hm(workOf(s))+' de trabalho no dia',
         'Jornada diária acima de 10 horas.',
         'CLT, art. 59 (máximo de 2 horas extras diárias).',
         'Reduzir a jornada do dia ou redistribuir o turno.');
-      const interval=dur(s.x)-wk(s.x);
+      const interval=s.x?120:60;
       if(interval<60||interval>120)add('legal',e,fmtD(k),k,'Intervalo de '+hm(interval),
         'Intervalo intrajornada fora do padrão de 1h a 2h para jornada acima de 6 horas.',
         'CLT, art. 71.',
@@ -1207,8 +1228,8 @@ function audit(year,month){
       // interjornada com o dia seguinte
       const nx=new Date(dt);nx.setDate(nx.getDate()+1);const nk=kd(nx);
       if(st(e,nk)==='work'){
-        const gap=1440+effSh(e,nk).s-(s.s+dur(s.x));
-        if(gap<660)add('legal',e,fmtD(nk),nk,'Saída '+fm(s.s+dur(s.x))+' e entrada seguinte às '+fm(effSh(e,nk).s),
+        const gap=1440+effSh(e,nk).s-endOf(s);
+        if(gap<660)add('legal',e,fmtD(nk),nk,'Saída '+fm(endOf(s))+' e entrada seguinte às '+fm(effSh(e,nk).s),
           'Apenas '+hm(gap)+' de descanso entre duas jornadas (mínimo de 11h).',
           'CLT, art. 66.',
           'Atrasar a entrada do dia seguinte ou antecipar a saída do dia anterior.');
@@ -1264,6 +1285,75 @@ function audit(year,month){
   legal.sort(byDate);oper.sort(byDate);
   return{legal,oper,info:{holWork,facWork,manualTimes,manualOffs}};
 }
+/* ---------- sugestão concreta para cada ocorrência (nada é alterado sozinho) ---------- */
+const addDays=(k,n)=>{const [y,m,d]=k.split('-').map(Number);return kd(new Date(y,m-1,d+n))};
+const dayName=k=>{const [y,m,d]=k.split('-').map(Number);return WD[(new Date(y,m-1,d).getDay()+6)%7].toLowerCase()+' '+k.slice(8,10)+'/'+k.slice(5,7)};
+const mondayOf=k=>{const [y,m,d]=k.split('-').map(Number);return addDays(k,-((new Date(y,m-1,d).getDay()+6)%7))};
+const weekKeys=k=>[0,1,2,3,4,5,6].map(i=>addDays(mondayOf(k),i));
+const cover=(e,k)=>S.emps.filter(x=>x.sec===e.sec&&st(x,k)==='work').length;
+const free=(e,k)=>!(FIXED[k]&&inTeam(e)); // dias definidos pelo adm não são mexidos
+function longestRun(e,keys){ // maior sequência de trabalho que toca esses dias
+  let max=0,run=0,touch=false;
+  for(let k=addDays(keys[0],-10),end=addDays(keys[keys.length-1],10);k<=end;k=addDays(k,1)){
+    if(st(e,k)==='work'){run++;if(keys.includes(k))touch=true;if(touch&&run>max)max=run}else{run=0;touch=false}
+  }
+  return max;
+}
+// troca uma folga por um dia de trabalho na mesma semana, sem criar sequência acima de 6 dias
+function findSwap(e,offDays){
+  let best=null;
+  offDays.filter(a=>free(e,a)&&st(e,a)==='work').forEach(a=>weekKeys(a).filter(b=>free(e,b)&&st(e,b)==='off').forEach(b=>{
+    const before=[S.ov[a],S.ov[b]];
+    S.ov[a]={...S.ov[a],[e.id]:'off'};S.ov[b]={...S.ov[b],[e.id]:'work'};
+    const ok=longestRun(e,[...weekKeys(a)])<=6,score=cover(e,a)*10-cover(e,b);
+    [a,b].forEach((k,i)=>{if(before[i])S.ov[k]=before[i];else delete S.ov[k]});
+    if(ok&&(!best||score>best.score))best={a,b,score};
+  }));
+  return best;
+}
+// novos horários de saída para a semana caber em 42h
+function trimHours(e,keys,excess){
+  const out=[];
+  keys.filter(k=>st(e,k)==='work').map(k=>({k,s:effSh(e,k)})).sort((a,b)=>workOf(b.s)-workOf(a.s)).forEach(({k,s})=>{
+    const cut=Math.min(excess,workOf(s)-504);
+    if(cut>0){excess-=cut;out.push({k,t:dayName(k)+': sair às '+fm(endOf(s)-cut)})}
+  });
+  return{list:out.sort((a,b)=>a.k<b.k?-1:1).map(x=>x.t),rest:excess};
+}
+function suggest(x){
+  const e=S.emps.find(m=>m.id===x.id);if(!e)return x.fix;
+  const k=x.sortKey,keys=weekKeys(k),work=keys.filter(d=>st(e,d)==='work'),off=keys.filter(d=>st(e,d)==='off');
+  if(/dias trabalhados/.test(x.detail)){
+    const many=work.length>5,need=Math.abs(work.length-5);
+    const pool=(many?work:off).filter(d=>free(e,d)).sort((a,b)=>((b===addDays(mondayOf(k),6))?-1:0)-((a===addDays(mondayOf(k),6))?-1:0)||(many?cover(e,b)-cover(e,a):cover(e,a)-cover(e,b))).slice(0,need);
+    if(pool.length<need)return'Os dias desta semana foram definidos por você. Ajuste um deles manualmente.';
+    return(many?'Dar folga a '+e.name+' em ':'Escalar '+e.name+' em ')+pool.map(d=>dayName(d)+' (o setor fica com '+(cover(e,d)+(many?-1:1))+')').join(' e ')+'.';
+  }
+  if(/^Jornada semanal/.test(x.detail)){
+    let kept=work,first='';
+    if(work.length>5){const drop=work.filter(d=>free(e,d)).sort((a,b)=>cover(e,b)-cover(e,a)).slice(0,work.length-5);
+      kept=work.filter(d=>!drop.includes(d));if(drop.length)first='Dar folga em '+drop.map(dayName).join(' e ')+'. '}
+    const excess=kept.reduce((t,d)=>t+workOf(effSh(e,d)),0)-2520;
+    if(excess<=0)return first+'Com isso a semana fica dentro das 42h.';
+    const t=trimHours(e,kept,excess);
+    return first+'Encurtar a saída — '+t.list.join('; ')+(t.rest>0?'. Ainda sobram '+hm(t.rest)+': pagar ou compensar':'')+'.';
+  }
+  if(/de trabalho no dia/.test(x.detail)){const sh=effSh(e,k);
+    return e.name+' deve sair até '+fm(endOf(sh)-(workOf(sh)-600))+' (10h de trabalho), ou até '+fm(endOf(sh)-(workOf(sh)-504))+' para o dia padrão de 8h24.';}
+  if(/dias seguidos/.test(x.detail)){
+    const run=[];for(let d=k;st(e,d)==='work';d=addDays(d,1))run.push(d);
+    const w=findSwap(e,run);
+    return w?'Dar folga a '+e.name+' em '+dayName(w.a)+' e escalar em '+dayName(w.b)+' no lugar.':x.fix;
+  }
+  if(/domingo\(s\) de folga/.test(x.detail)){
+    const suns=[];for(let d=k;d.slice(0,7)===k.slice(0,7);d=addDays(d,1))if(weekKeys(d)[6]===d)suns.push(d);
+    const w=findSwap(e,suns);
+    return w?'Dar folga a '+e.name+' em '+dayName(w.a)+' e escalar em '+dayName(w.b)+' no lugar.':x.fix;
+  }
+  if(/entrada seguinte/.test(x.detail)){const prev=effSh(e,addDays(k,-1));
+    return e.name+' deve entrar em '+dayName(k)+' a partir das '+fm(endOf(prev)-1440+660)+'.';}
+  return x.fix;
+}
 function conSummary(){
   try{const a=audit(2027);return 'Contingência 2027: '+a.legal.length+' irregularidade(s) legal(is) e '+a.oper.length+' alerta(s) operacional(is).'}
   catch(e){return ''}
@@ -1294,7 +1384,7 @@ function renderContingencia(){
   document.querySelectorAll('#cscope .sp').forEach(b=>b.classList.toggle('on',b.dataset.scope===conScope));
   const issue=(x,i)=>`<article class="issue"><h4>${esc(x.name)} · ${esc(x.sec)}<span class="sev ${x.sev}">${x.sev==='legal'?'Irregularidade legal':'Alerta operacional'}</span></h4>`
     +`<p><b>${esc(x.dateLabel)}</b> — ${esc(x.detail)}</p><p>${esc(x.desc)}</p>`
-    +`<p class="ref">Referência: ${esc(x.ref)}</p><p class="fix">Solução sugerida: ${esc(x.fix)}</p></article>`;
+    +`<p class="ref">Referência: ${esc(x.ref)}</p><p class="fix">Solução sugerida: ${esc(suggest(x))}</p></article>`;
   const list=(arr,label)=>arr.length?`<h3 class="fcat">${label} (${arr.length})</h3>`+arr.slice(0,120).map(issue).join('')
     +(arr.length>120?`<p class="note">Mostrando as 120 primeiras de ${arr.length} ocorrências. Corrija e valide de novo.</p>`:''):'';
   $('cb').innerHTML=`<div class="sum"><span>Período: ${period}</span><span>${S.emps.length} colaboradores</span>`
@@ -1330,13 +1420,13 @@ function openTime(ctx){
 }
 function renderTime(){
   const e=S.emps.find(x=>x.id===tpCtx.id);if(!e)return;
-  const x=tpCtx.mode==='day'?effSh(e,tpCtx.k).x:0,end=tpSel+dur(x);
+  const cur=tpCtx.mode==='day'?effSh(e,tpCtx.k):{s:e.t,x:0},x=cur.x,end=cur.e&&tpSel===cur.s?cur.e:tpSel+dur(x);
   $('ttt').textContent='Horário de entrada — '+e.name;
   $('tsub').textContent=tpCtx.mode==='day'
     ?cap(new Date(tpCtx.k+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}))+' · só neste dia (padrão: '+fm(e.t)+')'
     :'Horário padrão de '+secName(e.sec)+' · vale para todos os dias sem ajuste';
   $('tgrid').innerHTML=SLOTS.map(m=>`<button data-tm="${m}" class="${m===tpSel?'on':''}" aria-pressed="${m===tpSel}">${fm(m)}</button>`).join('');
-  $('tprev').textContent='Entrada às '+fm(tpSel)+' · saída às '+fm(end)+(end>=1440?' (dia seguinte)':'')+' · '+hm(wk(x))+' de trabalho com '+(x?'2h':'1h')+' de intervalo.';
+  $('tprev').textContent='Entrada às '+fm(tpSel)+' · saída às '+fm(end)+(end>=1440?' (dia seguinte)':'')+' · '+hm(end-tpSel-(x?120:60))+' de trabalho com '+(x?'2h':'1h')+' de intervalo.';
   $('tpad').hidden=!(tpCtx.mode==='day'&&getSh(tpCtx.k,e.id));
   $('tpad').textContent='Voltar ao padrão ('+fm(e.t)+')';
 }
@@ -1355,7 +1445,7 @@ $('tsv').addEventListener('click',()=>{
   const e=S.emps.find(x=>x.id===tpCtx.id);if(!e){closeTime();return}
   if(tpCtx.mode==='day'){
     const cur=effSh(e,tpCtx.k),o=S.sh[tpCtx.k]=S.sh[tpCtx.k]||{};
-    if(tpSel===e.t&&cur.x===0)delete o[e.id];else o[e.id]={s:tpSel,x:cur.x};
+    if(tpSel!==cur.s){if(tpSel===e.t&&cur.x===0&&!fixedSh(e,tpCtx.k))delete o[e.id];else o[e.id]={s:tpSel,x:cur.x}}
     if(!Object.keys(o).length)delete S.sh[tpCtx.k];
     closeTime();changed();
     toast('Entrada de '+e.name+' salva para '+fmtD(tpCtx.k)+': '+fm(tpSel)+'. '+conSummary());
@@ -1433,7 +1523,7 @@ if(document.documentElement.classList.contains('locked'))setLocked(true);
 (async()=>{
   if(location.hash.startsWith('#v=')){
     readOnly=true;document.body.classList.add('ro');
-    try{const o=await dec(location.hash.slice(3));S=norm(o,false);{const f=SECS.find(x=>S.emps.some(e=>e.sec===x[0]));sector=S.emps.some(e=>e.sec===o.c)?o.c:(f?f[0]:'salao')}themes=normT(o.t);{const n=SECS.filter(x=>S.emps.some(e=>e.sec===x[0]));pg=n.length===1?'setor':'home';if(n.length===1)sector=n[0][0]}setStatus('Somente visualização. Atualizada em '+new Date(o.u||Date.now()).toLocaleDateString('pt-BR')+'.')}
+    try{const o=await dec(location.hash.slice(3));S=norm(o,false);{const f=SECS.find(x=>S.emps.some(e=>e.sec===x[0]));sector=S.emps.some(e=>e.sec===o.c)?o.c:(f?f[0]:'salao')}themes=normT(o.t);if(/^20\d\d-(0[1-9]|1[0-2])$/.test(o.m)){lockM=o.m;view={y:+o.m.slice(0,4),m:+o.m.slice(5,7)-1};sel={t:'day',k:monthDays(o.m)[0]};document.body.classList.add('locked-month')}{const n=SECS.filter(x=>S.emps.some(e=>e.sec===x[0]));pg=n.length===1?'setor':'home';if(n.length===1)sector=n[0][0]}setStatus('Somente visualização. Atualizada em '+new Date(o.u||Date.now()).toLocaleDateString('pt-BR')+'.')}
     catch(e){S={emps:[],ov:{},sh:{}};setStatus('Link inválido. Peça um novo link a quem montou a escala.')}
     applyView();render();
   }else{setStatus('Salvo neste aparelho');applyView()}
