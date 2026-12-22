@@ -86,6 +86,8 @@ html{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .sh select{border-radius:10px}
 @media (min-width:561px){.day{min-height:76px;padding:7px}.day b{font-size:20px}.c,.n{min-width:18px;height:18px}}
 .day.hol{background:var(--hg)}
+.day.prevm{border-style:dashed;border-color:var(--line)}
+.day b small{font-size:11px;font-weight:700;color:var(--mut)}
 .legend i.hg{background:var(--hg);box-shadow:inset 0 0 0 1px var(--line)}
 .hl{display:inline-block;margin:6px 0 0;padding:3px 12px;border-radius:999px;background:var(--hg);font-size:13px;font-weight:700}
 body.ro .team,body.ro .pa{display:none}
@@ -583,6 +585,7 @@ const hol=k=>{const h=holInfo(k);return h?h.name:''};
 const ANCHOR=new Date(2025,11,29); // segunda-feira da semana de 01/01/2026
 let genCache={sig:'',until:0,off:{}};
 function genOff(untilYear){
+  untilYear=Math.max(untilYear,2027); // a última semana de 2026 usa a mesma distribuição de 2027
   const sig=S.emps.map(e=>e.id+e.sec+e.sex+e.t).join('|');
   if(genCache.sig===sig&&genCache.until>=untilYear)return genCache.off;
   const off={};S.emps.forEach(e=>off[e.id]=new Set());
@@ -707,33 +710,40 @@ function changed(){dirty=true;if(panelOpen){unsaved=true;render();setStatus('Alt
 function teamChange(f){f(S);if(B)f(B);dirty=true;render();persist(unsaved?B:S)}
 
 const MONTHS=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function calDays(y,m){
+  const l=[];
+  if(y===2027&&m===0)for(let d=28;d<=31;d++)l.push(new Date(2026,11,d));
+  const n=new Date(y,m+1,0).getDate();
+  for(let d=1;d<=n;d++)l.push(new Date(y,m,d));
+  return l;
+}
 function renderCal(){
-  const {y,m}=view,lead=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate();
+  const {y,m}=view,days=calDays(y,m),lead=(days[0].getDay()+6)%7;
   $('mo').textContent=y;
   const msel=$('msel');
   if(!msel.options.length)msel.innerHTML=MONTHS.map((x,i)=>`<option value="${i}">${cap(x)}</option>`).join('');
   msel.value=m;
   $('wdh').innerHTML=WD.map((w,i)=>`<button data-act="wd" data-i="${i}" class="${sel.t==='wd'&&sel.i===i?'on':''}" aria-pressed="${sel.t==='wd'&&sel.i===i}">${w}</button>`).join('');
   let h='';for(let i=0;i<lead;i++)h+='<div></div>';
-  for(let d=1;d<=n;d++){
-    const k=key(y,m,d),hi=holInfo(k);
+  for(const dt of days){
+    const d=dt.getDate(),other=dt.getMonth()!==m,k=kd(dt),hi=holInfo(k);
     const s=E().map(e=>st(e,k)),W=s.filter(x=>x==='work').length,F=s.length-W;
     const on=sel.t==='day'&&sel.k===k&&(popOpen||panelOpen);
     const cls=hi?(hi.cat==='facultativo'?' fac':' hol'):'';
     const tag=hi?`<span class="htag">${hi.cat==='facultativo'?'Ponto facultativo':'Feriado'}</span>`:'';
-    h+=`<button class="day${k===today?' today':''}${on?' sel':''}${cls}" data-act="day" data-k="${k}" aria-pressed="${on}" title="${esc(hi?CATL[hi.cat]+': '+hi.name:'')}" aria-label="Dia ${d}${hi?' ('+CATL[hi.cat]+': '+esc(hi.name)+')':''}: ${W} trabalham, ${F} de folga"><b>${d}</b>${tag}${s.length?`<span class="ct"><span class="work">${W}<em> ${W===1?'trabalha':'trabalham'}</em></span><span class="off">${F}<em> de folga</em></span></span>`:''}</button>`;
+    h+=`<button class="day${other?' prevm':''}${k===today?' today':''}${on?' sel':''}${cls}" data-act="day" data-k="${k}" aria-pressed="${on}" title="${esc(hi?CATL[hi.cat]+': '+hi.name:'')}" aria-label="Dia ${d}${other?' de dezembro de 2026':''}${hi?' ('+CATL[hi.cat]+': '+esc(hi.name)+')':''}: ${W} trabalham, ${F} de folga"><b>${d}${other?'<small> dez</small>':''}</b>${tag}${s.length?`<span class="ct"><span class="work">${W}<em> ${W===1?'trabalha':'trabalham'}</em></span><span class="off">${F}<em> de folga</em></span></span>`:''}</button>`;
   }
   $('grid').innerHTML=h;
   $('em').hidden=E().length>0;$('em').textContent=readOnly?'Nenhum funcionário neste setor.':'Nenhum funcionário neste setor ainda. Adicione na seção Funcionários, abaixo do calendário.';
 }
 function renderPanel(){
   if(sel.t==='wd'){
-    const wd=jsWd(sel.i),nm=WDL[sel.i],{y,m}=view,n=new Date(y,m+1,0).getDate();
+    const wd=jsWd(sel.i),nm=WDL[sel.i],{y,m}=view;
     let rows='';
-    for(let d=1;d<=n;d++){
-      const dt=new Date(y,m,d);if(dt.getDay()!==wd)continue;
-      const k=key(y,m,d),hi=holInfo(k),W=E().filter(e=>st(e,k)==='work').length;
-      rows+=`<div class="wdrow"><span>${d} de ${MONTHS[m]}</span><small>${W} trabalham · ${E().length-W} de folga${hi?' · '+esc(hi.name):''}</small></div>`;
+    for(const dt of calDays(y,m)){
+      if(dt.getDay()!==wd)continue;
+      const d=dt.getDate(),k=kd(dt),hi=holInfo(k),W=E().filter(e=>st(e,k)==='work').length;
+      rows+=`<div class="wdrow"><span>${d} de ${MONTHS[dt.getMonth()]}</span><small>${W} trabalham · ${E().length-W} de folga${hi?' · '+esc(hi.name):''}</small></div>`;
     }
     $('panel').innerHTML=`<div class="ph"><h2>${sel.i>=5?'Todo ':'Toda '}${nm}</h2><button class="x" data-act="close" aria-label="Fechar painel">×</button></div>`
       +`<p class="hint">As folgas giram automaticamente: de segunda a quinta, mais os domingos de descanso da regra 5x2. Para alterar uma folga, toque no dia específico no calendário.</p>${rows}`
@@ -876,8 +886,29 @@ render();
 const b64=u8=>btoa(String.fromCharCode(...u8)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 async function pipe(u8,K){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new K('deflate-raw'))).arrayBuffer())}
-async function enc(o){const u8=new TextEncoder().encode(JSON.stringify(o));try{return'z'+b64(await pipe(u8,CompressionStream))}catch(e){return'j'+b64(u8)}}
-async function dec(c){const u8=unb64(c.slice(1));return JSON.parse(new TextDecoder().decode(c[0]==='z'?await pipe(u8,DecompressionStream):u8))}
+/* Link curto: leva só o que é diferente da equipe padrão e da escala automática. */
+const empRow=e=>JSON.stringify([e.id,e.name,e.sec,e.sex,e.t,e.off||[]]);
+function shrink(o){
+  const base=DEF().emps.map(empRow),r={v:3,u:o.u};
+  const list=o.emps.map(e=>{const i=base.indexOf(empRow(e));return i<0?JSON.parse(empRow(e)):i});
+  if(list.length!==base.length||list.some((x,i)=>x!==i))r.e=list;
+  for(const f of['ov','sh','t'])if(o[f]&&Object.keys(o[f]).length)r[f]=o[f];
+  if(o.c!=='salao')r.c=o.c;
+  return r;
+}
+function expand(o){
+  if(!o||o.v!==3)return o; // links antigos continuam abrindo
+  const base=DEF().emps;
+  const emps=o.e?o.e.map(x=>typeof x==='number'?base[x]:{id:x[0],name:x[1],sec:x[2],sex:x[3],t:x[4],off:x[5]}):base;
+  return{v:2,emps,ov:o.ov||{},sh:o.sh||{},c:o.c||'salao',t:o.t,u:o.u};
+}
+// sem compactação quando o link já é pequeno: abre também em navegadores antigos
+async function enc(o){
+  const u8=new TextEncoder().encode(JSON.stringify(o)),plain='j'+b64(u8);
+  if(plain.length<600)return plain;
+  try{return'z'+b64(await pipe(u8,CompressionStream))}catch(e){return plain}
+}
+async function dec(c){const u8=unb64(c.slice(1));return expand(JSON.parse(new TextDecoder().decode(c[0]==='z'?await pipe(u8,DecompressionStream):u8)))}
 const closeSh=()=>{$('shp').hidden=true};
 function setLink(u,msg){
   const one=$('scope').value==='one';
@@ -889,7 +920,7 @@ async function openSh(){
   const X=unsaved&&B?B:S,one=$('scope').value==='one';
   const emps=one?X.emps.filter(e=>e.sec===sector):X.emps,ids=new Set(emps.map(e=>e.id));
   const cut=o=>{const r={};for(const k in o){const v={};for(const id in o[k])if(ids.has(id))v[id]=o[k][id];if(Object.keys(v).length)r[k]=v}return r};
-  const url=location.href.split('#')[0]+'#v='+await enc({v:2,emps,ov:cut(X.ov),sh:cut(X.sh),c:sector,t:themes,u:Date.now()});
+  const url=location.href.split('#')[0].replace(/\/index\.html$/,'/')+'#v='+await enc(shrink({emps,ov:cut(X.ov),sh:cut(X.sh),c:sector,t:themes,u:Math.floor(Date.now()/60000)*60000}));
   $('shp').hidden=false;
   setLink(url,location.protocol==='file:'?'Atenção: o link só funciona depois que o site estiver publicado na internet.':'Link de visualização pronto, com a escala de 2027 dentro dele.');
 }
