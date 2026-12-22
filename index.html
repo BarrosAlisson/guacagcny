@@ -208,6 +208,22 @@ input[type=color]{width:44px;height:30px;margin-left:8px;padding:0;border:0;back
 body.home .tabs,body.home .layout,body.home .team,body.home .crumb{display:none}
 body.home .nav>:not(#sh){display:none}
 body.setor .tb{display:none}
+.tg{display:inline-flex;align-items:stretch}
+.tg .tb{border-radius:999px 0 0 999px}
+.gen{padding:0 12px;border:1px solid var(--line);border-left:0;border-radius:0 999px 999px 0;background:var(--card);color:var(--btn);font-size:13px;font-weight:700}
+.gen .gs{display:none}
+body.ro .tg .tb{border-radius:999px}
+body.setor .tg{display:none}
+body.setor .tg.cur{display:inline-flex}
+body.setor .gen{border-left:1px solid var(--line);border-radius:999px;padding:9px 18px}
+body.setor .gs{display:inline}
+.gbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:18;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100% - 24px);padding:12px 16px;border:1px solid var(--line);border-radius:22px;background:var(--card);box-shadow:0 16px 40px rgba(30,10,36,.3);font-weight:700}
+.gbar[hidden]{display:none}
+.gbar span{flex:1 0 auto;text-align:center}
+body.gd .wrap{padding-bottom:150px}
+body.gd .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+.toast{width:max-content;border-radius:22px}
+html.locked .gbar{display:none}
 .logo{cursor:pointer}
 .crumb{display:flex;align-items:center;gap:12px;margin:0 0 14px}
 .crumb h2{margin:0}
@@ -467,6 +483,7 @@ try{
   <p id="cfm" style="font-weight:700"></p>
   <div class="pa2" style="justify-content:flex-end"><button class="cn" id="cfn">Voltar</button><button class="ed" id="cfy">Descartar</button></div>
 </div></div>
+<div class="gbar" id="gbar" role="region" aria-label="Escala gerada ainda não salva" hidden><span>Escala gerada, ainda não salva</span><button class="cn" data-act="undo">Voltar anterior</button><button class="ed" data-act="gsave">Salvar</button></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="pop" id="shp" hidden><div class="pc" role="dialog" aria-modal="true" aria-label="Compartilhar a escala">
   <div class="ph"><h2>Compartilhar a escala</h2><button class="x" id="shx" aria-label="Fechar">×</button></div>
@@ -550,7 +567,7 @@ let view=now.getFullYear()===2027?{y:2027,m:now.getMonth()}:{y:2027,m:0};
 let sel={t:'day',k:now.getFullYear()===2027?today:'2027-01-01'};
 let ref=null,loaded=false,dirty=false,tm=null,pend=null,popOpen=false,panelOpen=false,readOnly=false,B=null,unsaved=false;
 const HOL={};
-let lockM=null;
+let lockM=null,genUndo=null;
 const monthDays=ym=>calDays(+ym.slice(0,4),+ym.slice(5,7)-1).map(dt=>key(dt.getFullYear(),dt.getMonth(),dt.getDate()));
 const todayOpen=()=>!lockM||monthDays(lockM).includes(kd(new Date()));
 const monthName=ym=>cap(MONTHS[+ym.slice(5,7)-1])+' de '+ym.slice(0,4);
@@ -711,6 +728,7 @@ function gapWarn(e,k){
 
 function persist(data=S){
   if(readOnly)return;
+  if(genUndo)data={...data,ov:JSON.parse(genUndo.ov),sh:JSON.parse(genUndo.sh)};
   try{localStorage.setItem(LS,JSON.stringify(data))}catch(e){}
   if(!ref){setStatus('Salvo neste navegador');return}
   if(!loaded)return;
@@ -794,9 +812,10 @@ function renderTeam(){
 function renderTabs(){
   const vis=SECS.filter(x=>!readOnly||S.emps.some(e=>e.sec===x[0]));
   $('tabs').hidden=readOnly&&vis.length<2;
-  $('tabs').innerHTML=vis.map(x=>`<button class="tb${x[0]===sector?' on':''}" role="tab" data-act="sec" data-s="${x[0]}" aria-selected="${x[0]===sector}">${x[1]}<small>${S.emps.filter(e=>e.sec===x[0]).length}</small></button>`).join('')+`<button class="tot" data-act="total" aria-haspopup="dialog">Total de colaboradores <b>${S.emps.length}</b></button>`;
+  const gen=x=>readOnly?'':`<button class="gen" data-act="gen" data-s="${x[0]}" aria-label="Gerar escala de ${x[1]} para o mês em exibição" title="Gerar escala do mês">⚡ Gerar<span class="gs"> escala de ${x[1]}</span></button>`;
+  $('tabs').innerHTML=vis.map(x=>`<span class="tg${x[0]===sector?' cur':''}"><button class="tb${x[0]===sector?' on':''}" role="tab" data-act="sec" data-s="${x[0]}" aria-selected="${x[0]===sector}">${x[1]}<small>${S.emps.filter(e=>e.sec===x[0]).length}</small></button>${gen(x)}</span>`).join('')+`<button class="tot" data-act="total" aria-haspopup="dialog">Total de colaboradores <b>${S.emps.length}</b></button>`;
 }
-function render(){renderTabs();renderCal();renderPanel();renderTeam();renderHome();try{renderToday();updateConBadge()}catch(e){}if(popOpen)renderPop()}
+function render(){genBar();renderTabs();renderCal();renderPanel();renderTeam();renderHome();try{renderToday();updateConBadge()}catch(e){}if(popOpen)renderPop()}
 function renderPop(){
   const [y,m,d]=sel.k.split('-').map(Number),dt=new Date(y,m-1,d),hi=holInfo(sel.k);
   const W=E().filter(e=>st(e,sel.k)==='work').sort((a,b)=>effSh(a,sel.k).s-effSh(b,sel.k).s);
@@ -822,7 +841,7 @@ $('cfy').addEventListener('click',()=>{$('cfp').hidden=true;const cb=cfCb;cfCb=n
 $('cfn').addEventListener('click',()=>{$('cfp').hidden=true;cfCb=null});
 $('cfp').addEventListener('click',ev=>{if(ev.target.id==='cfp'){$('cfp').hidden=true;cfCb=null}});
 function askClose(){if(!unsaved)discardPanel();else askConfirm('Descartar as alterações que não foram salvas?',discardPanel)}
-window.addEventListener('beforeunload',ev=>{if(unsaved){ev.preventDefault();ev.returnValue=''}});
+window.addEventListener('beforeunload',ev=>{if(unsaved||genUndo){ev.preventDefault();ev.returnValue=''}});
 function closePanel(){panelOpen=false;$('panel').classList.remove('open');document.body.classList.remove('pn');if(sel.t==='wd')sel={t:'day',k:today};renderCal()}
 document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;if(popOpen)closePop();else if(panelOpen)askClose()});
 
@@ -877,6 +896,9 @@ document.addEventListener('click',ev=>{
     toast(e.name+': regra dos domingos atualizada e folgas redistribuídas. '+conSummary());
   }
   else if(a==='annual')openAnnual();
+  else if(a==='gen')askGenerate(b.dataset.s);
+  else if(a==='undo')undoGenerate();
+  else if(a==='gsave')saveGenerate();
   else if(a==='add')addEmp();
   else if(a==='edit'){closePop();openPanel()}
   else if(a==='pclose')closePop();
@@ -931,6 +953,7 @@ function setLink(u,msg){
   $('cp').textContent=msg||'';
 }
 async function openSh(full){
+  if(genUndo){toast('Salve a escala gerada (ou volte à anterior) antes de compartilhar.');return}
   full=full===true; // cópia completa: só para backup do adm
   const ym=view.y+'-'+pad(view.m+1),days=full?null:new Set(monthDays(ym));
   const X=unsaved&&B?B:S,one=$('scope').value==='one';
@@ -955,7 +978,7 @@ async function impLk(){
     const O=await dec(v.slice(i+3)),days=O.m?new Set(monthDays(O.m)):null,N=norm(O,false),secs=new Set(N.emps.map(e=>e.sec)),gone=new Set(S.emps.filter(e=>secs.has(e.sec)).map(e=>e.id));
     S.emps=S.emps.filter(e=>!gone.has(e.id)).concat(N.emps);
     for(const T of['ov','sh']){for(const k in S[T]){if(days&&!days.has(k))continue;for(const id of gone)delete S[T][k][id];if(!Object.keys(S[T][k]).length)delete S[T][k]}for(const k in N[T])S[T][k]=Object.assign(S[T][k]||{},N[T][k])}
-    B=null;unsaved=false;$('im').value='';closePanel();render();persist();$('cp').textContent='Escala restaurada.'}catch(e){$('cp').textContent='Link inválido.'}
+    B=null;unsaved=false;genUndo=null;$('im').value='';closePanel();render();persist();$('cp').textContent='Escala restaurada.'}catch(e){$('cp').textContent='Link inválido.'}
 }
 document.addEventListener('click',ev=>{
   if(readOnly)return;
@@ -1353,6 +1376,119 @@ function suggest(x){
   if(/entrada seguinte/.test(x.detail)){const prev=effSh(e,addDays(k,-1));
     return e.name+' deve entrar em '+dayName(k)+' a partir das '+fm(endOf(prev)-1440+660)+'.';}
   return x.fix;
+}
+/* ---------- gerar a escala de um setor, só no mês em edição ----------
+   Regras: 5x2 (42h), folgas de segunda a quinta + domingos (♀ quinzenal, ♂ ao menos 1 no mês),
+   no máximo 6 dias seguidos, 11h entre jornadas. Dias definidos pelo adm e outros meses não mudam. */
+function buildMonth(sec,y,m){
+  const mem=S.emps.filter(e=>e.sec===sec),n=new Date(y,m+1,0).getDate();
+  const first=new Date(y,m,1),start=new Date(y,m,1-((first.getDay()+6)%7)-7);
+  const weeksIn=Math.ceil((((first.getDay()+6)%7)+n)/7),len=(weeksIn+2)*7; // uma semana de folga de contexto antes e depois
+  const keys=[],inM=[];
+  for(let i=0;i<len;i++){const d=new Date(start);d.setDate(d.getDate()+i);keys.push(kd(d));inM.push(d.getFullYear()===y&&d.getMonth()===m)}
+  const early=mem.filter(e=>e.t<=720).length;
+  const P=mem.map(e=>({e,
+    w:keys.map(k=>st(e,k)==='work'),
+    edit:keys.map((k,i)=>inM[i]&&free(e,k))}));
+  // entrada padrão com 1h de intervalo nos dias gerados
+  const shiftOf=(p,i)=>p.edit[i]?{s:p.e.t,x:0}:effSh(p.e,keys[i]);
+  const shortRest=P.map(p=>keys.map((k,i)=>i>0&&(p.edit[i]||p.edit[i-1])&&1440+shiftOf(p,i).s-endOf(shiftOf(p,i-1))<660));
+  function empCost(j){
+    const p=P[j],w=p.w,female=p.e.sex==='F';let c=0,run=0,suns=0,prevSunWork=false;
+    for(let wk0=0;wk0<len;wk0+=7){
+      let work=0,ed=0;
+      for(let d=0;d<7;d++){const i=wk0+d;if(p.edit[i])ed++;if(w[i]){work++;
+          if(shortRest[j][i]&&w[i-1])c+=400}
+        else if(p.edit[i]&&(d===4||d===5))c+=60} // evita folga na sexta e no sábado
+      if(ed){c+=Math.abs(work-5)*1000;
+        const offs=[0,1,2,3].filter(d=>!w[wk0+d]);if(offs.length===2&&offs[1]-offs[0]!==1)c+=2}
+      const i=wk0+6,sunWork=w[i];
+      if(inM[i]&&!sunWork)suns++;
+      if(female&&sunWork&&prevSunWork&&p.edit[i])c+=300;
+      prevSunWork=sunWork;
+    }
+    for(let i=0;i<len;i++){if(w[i]){if(++run>6&&inM.slice(i-run+1,i+1).some(Boolean))c+=1000}else run=0}
+    const need=female?2:1;
+    if(suns<need)c+=(need-suns)*900;
+    c+=Math.max(0,suns-(female?3:2))*40;
+    return c;
+  }
+  function dayCost(i){
+    if(!inM[i])return 0;
+    let off=0,earlyIn=0;
+    for(const p of P){if(!p.w[i])off++;else if(p.e.t<=720)earlyIn++}
+    let c=off*off*6;
+    if(mem.length>1&&off===mem.length)c+=800;
+    else if(mem.length>2&&off>=Math.ceil(mem.length*.75))c+=150;
+    if(early>=2&&!earlyIn)c+=120;
+    return c;
+  }
+  // parte de vários rodízios de domingo e fica com o melhor resultado
+  let bestAll=Infinity,bestW=null;
+  for(let r=0;r<16;r++){
+  P.forEach((p,j)=>{const per=p.e.sex==='F'?2:4,ph=(j+r+(r>>2)*j)%per;
+    keys.forEach((k,i)=>{if(p.edit[i])p.w[i]=!(i%7===6&&Math.floor(i/7)%per===ph)})});
+  // melhora uma pessoa/semana de cada vez até não haver ganho
+  for(let pass=0;pass<30;pass++){
+    let moved=false;
+    for(let wk0=7;wk0<len-7;wk0+=7){
+      for(let q=0;q<P.length;q++){
+        const j=(q+pass+wk0/7)%P.length,p=P[j];
+        const ed=[];for(let d=0;d<7;d++)if(p.edit[wk0+d])ed.push(wk0+d);
+        if(!ed.length)continue;
+        const cost=()=>empCost(j)+ed.reduce((t,i)=>t+dayCost(i),0);
+        const orig=ed.map(i=>p.w[i]);let best=cost(),bestMask=-1;
+        for(let mask=0;mask<1<<ed.length;mask++){
+          ed.forEach((i,b)=>{p.w[i]=!(mask>>b&1)});
+          const c=cost();if(c<best-1e-9){best=c;bestMask=mask}
+        }
+        ed.forEach((i,b)=>{p.w[i]=bestMask<0?orig[b]:!(bestMask>>b&1)});
+        if(bestMask>=0)moved=true;
+      }
+    }
+    if(!moved)break;
+  }
+  let total=0;P.forEach((p,j)=>total+=empCost(j));for(let i=0;i<len;i++)total+=dayCost(i);
+  if(total<bestAll){bestAll=total;bestW=P.map(p=>p.w.slice())}
+  }
+  P.forEach((p,j)=>{p.w=bestW[j]});
+  return{keys,P};
+}
+
+function generate(sec){
+  const {y,m}=view,label=secName(sec)+' · '+cap(MONTHS[m])+' de '+y;
+  if(!S.emps.some(e=>e.sec===sec)){toast('Não há colaboradores neste setor.');return}
+  const {keys,P}=buildMonth(sec,y,m);
+  if(!genUndo)genUndo={ov:JSON.stringify(S.ov),sh:JSON.stringify(S.sh)};
+  P.forEach(p=>keys.forEach((k,i)=>{
+    if(!p.edit[i])return;
+    const id=p.e.id,next=p.w[i]?'work':'off';
+    if(S.ov[k])delete S.ov[k][id];
+    if(next!==defSt(p.e,k))(S.ov[k]=S.ov[k]||{})[id]=next;
+    if(S.sh[k]){delete S.sh[k][id];if(!Object.keys(S.sh[k]).length)delete S.sh[k]}
+    if(S.ov[k]&&!Object.keys(S.ov[k]).length)delete S.ov[k];
+  }));
+  changed();
+  const a=audit(y,m),ids=new Set(P.map(p=>p.e.id)),left=a.legal.filter(x=>ids.has(x.id)).length;
+  toast('Escala gerada: '+label+'. '+(left?left+' irregularidade(s) do setor ainda aparecem na Contingência.':'Nenhuma irregularidade legal no setor.'));
+}
+function askGenerate(sec){
+  if(panelOpen){if(unsaved){toast('Salve ou cancele as alterações abertas antes de gerar.');return}discardPanel()}
+  askConfirm('Gerar a escala de '+secName(sec)+' para '+cap(MONTHS[view.m])+' de '+view.y+'? Folgas e horários ajustados deste setor no mês serão substituídos. Dias que você definiu e outros meses não mudam.',()=>generate(sec),'Gerar');
+}
+function undoGenerate(){
+  if(!genUndo)return;
+  if(panelOpen)discardPanel();
+  S.ov=JSON.parse(genUndo.ov);S.sh=JSON.parse(genUndo.sh);genUndo=null;
+  render();persist();toast('Voltou para a escala anterior.');
+}
+function saveGenerate(){
+  if(!genUndo)return;
+  genUndo=null;render();persist(unsaved&&B?B:S);toast('Escala salva.');
+}
+function genBar(){
+  const on=!!genUndo&&!readOnly;
+  $('gbar').hidden=!on;document.body.classList.toggle('gd',on);
 }
 function conSummary(){
   try{const a=audit(2027);return 'Contingência 2027: '+a.legal.length+' irregularidade(s) legal(is) e '+a.oper.length+' alerta(s) operacional(is).'}
